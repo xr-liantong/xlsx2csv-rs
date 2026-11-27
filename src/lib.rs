@@ -8,6 +8,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 pub mod cli;
+pub mod codec_tables;
 pub mod csvw;
 pub mod dates;
 pub mod encoding;
