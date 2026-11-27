@@ -1,8 +1,11 @@
-# Known gaps and divergences (v0.1.0)
+# Known gaps and divergences (v0.2.0 + follow-ups)
 
-Acceptance for v0.1.0: byte-identical output to upstream 0.8.6 on the ten
-golden cases in `fixtures/`. Everything below is outside that net, either
-because it is unimplemented or because no fixture covers it yet.
+Acceptance for v0.1.0 was byte-identical output to upstream 0.8.6 on the ten
+golden cases in `fixtures/`; v0.2.0 added the option set (`-E`/`-I`, `-m`,
+`--hyperlinks`, `-e`, `--no-line-breaks`, `-c`, directory input) with the same
+bar. Everything below is outside that net, either because it is unimplemented
+or because no fixture covers it. `docs/V0.3-DIVERGENCES.md` in the lab keeps
+the counted list (8 items) of open differences.
 
 ## Not implemented
 
@@ -18,8 +21,11 @@ including the quirk that a linked cell with no text prints the URL as value.
 `[...]` with ranges, `*`, `+`, `?`, `^`, `$`, `\x`. Patterns using groups,
 alternation or `{m,n}` are rejected with exit 1 and a message naming the
 pattern, instead of silently selecting different sheets. `-E`/`-I` only filter
-the all-sheets mode (`-a`), exactly like upstream, and take their values before
-the input path because they are `nargs='+'`.
+the all-sheets mode (`-a`), exactly like upstream, and are `nargs='+'`: argparse
+eats every following positional, so the values go *after* the input path
+(`xlsx2csv.py book.xlsx -E '^tmp'`). Putting them first leaves no `xlsxfile`
+and exits 2 — the port reproduces that, `--ignore-formats` included
+(`tests/cli.rs::ignore_formats_is_nargs_plus`).
 
 `--no-line-breaks` is implemented: `\r`, `\n` and `\t` inside a cell value
 become spaces, after merge substitution and hyperlink wrapping, as upstream
@@ -38,7 +44,9 @@ the terminator does not contain it; `fixtures/f9-shared.xlsx` covers that.
 
 | option | state |
 |---|---|
-| `-c`, `--outputencoding` | parsed, output is always UTF-8 |
+| `-c`, `--outputencoding` | covers `utf-8`, `ascii`, `latin-1`, `cp1252`, `utf-16`, `utf-16-le`, `utf-16-be`; any other CPython codec name is rejected with exit 1 (see below) |
+| `-E`, `-I` | `re` subset only: literals, `.`, `[...]`, `*`, `+`, `?`, `^`, `$`, `\x`; groups, alternation and `{m,n}` are rejected instead of silently matching differently |
+| `-n`, `-f`, `-t`, `--floatformat`, `-p`, `-c` | an empty value means "flag not passed", exactly like upstream's `if options.<opt>:`; pinned by `tests/cli.rs` |
 
 Directory input is implemented (`convert_recursive`): every file in the tree
 becomes `<name>csv` next to itself (upstream's `[:-4] + "csv"` naming, so a
@@ -93,17 +101,20 @@ against the exact tree that is pushed.
 ## Out-of-range serials in date formats
 
 A serial far outside the calendar (for example `1099511627776` under `m/d/yy`)
-makes upstream `datetime.timedelta` raise an uncaught `OverflowError`: exit 1,
-stdout truncated right after the last good cell, and a Python traceback on
-stderr. This port matches the exit code and the truncated stdout byte for byte,
-but writes one line instead of a traceback:
+makes upstream's formatter raise; the exception handler then reads
+`self.options['ignore_invalid_char_data']` on a `Sheet` that has no `options`
+attribute, so what a user actually sees is an `AttributeError` traceback: exit
+1, stdout truncated right after the last good cell, traceback on stderr. The
+intended `Error: potential invalid date format.` is dead code upstream. This
+port matches the exit code and the truncated stdout byte for byte, but writes
+one line instead of a traceback:
 
 ```
 Error: potential invalid date format.
 ```
 
-The traceback text is not worth reproducing; scripts that grep stderr for
-`OverflowError` should look at the exit code instead.
+No tracked fixture reaches that path; it needs a hand-built workbook. Scripts
+that grep stderr for an exception name should look at the exit code instead.
 
 ## Fuzz coverage
 
