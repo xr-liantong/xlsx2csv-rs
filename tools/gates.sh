@@ -35,6 +35,19 @@ cargo test --release --quiet || rc=1
 say "parity"
 sh tools/parity.sh "$BIN" || rc=1
 
+# Two counters guard the suite and they must stay consistent: parity.sh fixes
+# the shell gate at 36 cases, tests/parity.rs fixes the library-level subset at
+# 27. Adding a case means bumping both (or neither), and the tests may never
+# claim more cases than the shell gate runs.
+shell_total=$(sed -n 's/^EXPECTED_CASES=\([0-9][0-9]*\)$/\1/p' tools/parity.sh)
+test_total=$(sed -n 's/^const EXPECTED_CASES: usize = \([0-9][0-9]*\);$/\1/p' tests/parity.rs)
+say "counters"
+echo "parity.sh EXPECTED_CASES=$shell_total  tests/parity.rs EXPECTED_CASES=$test_total"
+if [ -z "$shell_total" ] || [ -z "$test_total" ] || [ "$test_total" -gt "$shell_total" ]; then
+    echo "gates: counter mismatch -- tests claim $test_total cases, shell gate runs $shell_total" >&2
+    rc=1
+fi
+
 # --- reverse tests: the gate must go red when a case stops running ----------
 
 tmp=$(mktemp -d) || exit 2
