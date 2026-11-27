@@ -44,7 +44,7 @@ the terminator does not contain it; `fixtures/f9-shared.xlsx` covers that.
 
 | option | state |
 |---|---|
-| `-c`, `--outputencoding` | covers `utf-8`, `ascii`, `latin-1`, `cp1252`, `utf-16`, `utf-16-le`, `utf-16-be`; any other CPython codec name is rejected with exit 1 (see below) |
+| `-c`, `--outputencoding` | covers `utf-8`, `ascii`, `latin-1`, `cp1252`, `utf-16`, `utf-16-le`, `utf-16-be`, `gbk`/`cp936`, `gb18030`, `big5`/`cp950`, `shift_jis`/`sjis`/`cp932`, `cp949`/`uhc`, `koi8-r` (all byte-identical to CPython); `euc-kr` and any other name are rejected with exit 1 (see below) |
 | `-E`, `-I` | `re` subset only: literals, `.`, `[...]`, `*`, `+`, `?`, `^`, `$`, `\x`; groups, alternation and `{m,n}` are rejected instead of silently matching differently |
 | `-n`, `-f`, `-t`, `--floatformat`, `-p`, `-c` | an empty value means "flag not passed", exactly like upstream's `if options.<opt>:`; pinned by `tests/cli.rs` |
 
@@ -127,16 +127,23 @@ cannot build (skipped). The sampled flags do not include `-c`, `-E`/`-I`,
 ## Output encoding coverage
 
 `-c/--outputencoding` covers `utf-8`, `ascii`, `latin-1`, `cp1252`, `utf-16`,
-`utf-16-le` and `utf-16-be` — the codecs that need no dependency. Every other
-CPython codec name (`gbk`, `big5`, `shift_jis`, `koi8-r`, ...) is rejected with
+`utf-16-le`, `utf-16-be`, plus the CPython legacy codecs `gbk` (`cp936`),
+`gb18030`, `big5` (`cp950`), `shift_jis` (`sjis`, `cp932`), `cp949` (`uhc`) and
+`koi8-r`. Those six are byte-identical to CPython: `src/codec_tables.rs` is
+generated from CPython 3.12 by `tools/gen_codec_tables.py` and patches every
+code point where `encoding_rs` differs, so a sweep of the BMP agrees in both
+directions. Any other name (`euc-kr`, `utf-32`, a typo) is rejected with
 `unknown encoding: <name>` instead of being accepted and silently written as
-UTF-8. Upstream would accept them.
+UTF-8. `euc-kr` proper stays unsupported on purpose: CPython composes Hangul
+into jamo sequences where `encoding_rs`'s EUC_KR does not (8822 code points
+differ), so `cp949`/`uhc` — what Excel writes — is the honest answer.
 
 Two smaller differences in the failure path: upstream raises an uncaught
 `UnicodeEncodeError` (traceback on stderr) and stops mid-file; this port writes
 the same partial bytes, exits 1, and prints one line. Upstream reports a range
-of positions (`in position 2-3`) when a row has several unencodable characters;
-this port reports the first one.
+of positions (`in position 2-3`, chunk-relative) when a row has several
+unencodable characters; this port reports the first one, counted from the start
+of the output.
 
 ## argparse text on stderr (#5)
 

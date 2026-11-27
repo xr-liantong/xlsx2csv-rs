@@ -8,10 +8,11 @@ byte** on every fixture we track; differences are listed in
 [KNOWN-GAPS.md](KNOWN-GAPS.md). No upstream bug is copied on purpose: the
 acceptance target is what upstream 0.8.6 actually prints on the fixtures.
 
-## Status: v0.1.0
+## Status
 
-Parity — 21/21 golden cases match the upstream output byte for byte
-(`cmp`, exit 0):
+Parity — 36 cases compare against upstream 0.8.6 output byte for byte
+(`cmp`, exit 0); a clean clone passes 35 and skips only `f6-big`, whose 3.3 MB
+golden is not tracked:
 
 | fixture | arguments | bytes |
 |---|---|---|
@@ -106,14 +107,15 @@ generation step before the end-to-end tests can compare anything:
 ```
 python3 -m pip install openpyxl          # only dependency of the generator
 python3 fixtures/gen_fixtures.py         # writes fixtures/*.xlsx, reproducible
-tools/parity.sh                          # 32 cases against fixtures/*.golden.csv
+tools/parity.sh                          # 36 cases against fixtures/*.golden.csv
 ```
 
-The 32 cases are 20 `check` (candidate binary, expected golden), 9
+The 36 cases are 20 `check` (candidate binary, expected golden), 9
 `check_file_first` (input path before a `nargs='+'` option, golden tracked)
-and 3 `check_enc` (`-c` output encodings). `cargo test` pins 15 of them as
+and 7 `check_enc` (`-c` output encodings: `utf-16-le`, `cp1252`, `utf-16`,
+`gbk`, `big5`, `shift_jis`, `koi8-r`). `cargo test` pins 15 of them as
 golden cases and fails — instead of skipping — when a fixture is missing. `f6-big`'s golden is not tracked, so
-a clean clone reports 31 passed and 1 skipped; see `ALLOW_SKIP` below.
+a clean clone reports 35 passed and 1 skipped; see `ALLOW_SKIP` below.
 
 `gen_fixtures.py` takes an optional output directory (`python3
 fixtures/gen_fixtures.py /tmp/fx`) and produces byte-identical workbooks on
@@ -129,11 +131,11 @@ git by design, so `f6-big` is the whole allowlist:
 ```
 $ git archive HEAD | tar -x -C /tmp/c1 && cd /tmp/c1
 $ python3 fixtures/gen_fixtures.py && bash tools/parity.sh; echo rc=$?
-parity: 31 passed, 0 failed, 1 skipped, 0 unexpected skip(s)
+parity: 35 passed, 0 failed, 1 skipped, 0 unexpected skip(s)
 rc=0
 
 $ mv fixtures/f8-merged.xlsx /tmp/ && bash tools/parity.sh; echo rc=$?
-parity: 27 passed, 0 failed, 1 skipped, 2 unexpected skip(s)
+parity: 33 passed, 0 failed, 1 skipped, 2 unexpected skip(s)
 parity: unexpected skip -- a fixture or golden is missing (allowed: f6-big)
 rc=2
 ```
@@ -162,15 +164,35 @@ src/csvw.rs     csv.writer-compatible quoting
 output **file** only, because upstream passes `encoding=` to `open()` and
 leaves `sys.stdout` untouched — so `-c latin-1` to stdout is a no-op there and
 here. Supported codecs: `utf-8` (default), `ascii`, `latin-1`, `cp1252`,
-`utf-16`, `utf-16-le`, `utf-16-be`. A character the codec cannot represent
-fails with exit 1 and CPython's message shape:
+`utf-16`, `utf-16-le`, `utf-16-be`, `gbk` (and `cp936`), `gb18030`, `big5`,
+`shift_jis` (`sjis`, `cp932`), `cp949` (`uhc`, `949`) and `koi8-r`.
+
+The legacy codecs are written by `encoding_rs`, whose WHATWG tables differ from
+CPython's on a few hundred code points and accept a few thousand CPython
+rejects. `src/codec_tables.rs` is generated from CPython 3.12 by
+`tools/gen_codec_tables.py` (with `examples/codec_dump.rs` and
+`tools/codec_dump.py` on either side) and closes both directions, so a sweep of
+every BMP code point is byte-identical for all six codecs:
+
+```
+cargo run --release --example codec_dump -- big5 > /tmp/rs_big5.txt
+python3 tools/codec_dump.py big5                    > /tmp/py_big5.txt
+diff /tmp/py_big5.txt /tmp/rs_big5.txt   # empty
+```
+
+A character the codec cannot represent fails with exit 1 and CPython's message
+shape, after writing the bytes that did encode — the partial file matches
+upstream byte for byte:
 
 ```
 'latin-1' codec can't encode character '\u4e2d' in position 2: ordinal not in range(256)
 ```
 
-Anything else (gbk, shift_jis, ...) is rejected with `unknown encoding: <name>`
-rather than silently writing UTF-8 under that name; see KNOWN-GAPS.md.
+Anything else (`euc-kr`, `utf-32`, typos) is rejected with
+`unknown encoding: <name>` rather than silently writing UTF-8 under that name;
+`euc-kr` proper is the one CPython codec we cannot honour because it composes
+Hangul into jamo sequences — use `cp949`/`uhc`, which is what Excel writes.
+See KNOWN-GAPS.md.
 
 ## Differential fuzz
 
