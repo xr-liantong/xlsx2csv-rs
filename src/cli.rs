@@ -241,7 +241,13 @@ pub fn parse(argv: &[String]) -> Outcome {
             "-f" | "--dateformat" => opts.dateformat = Some(need!()),
             "-t" | "--timeformat" => opts.timeformat = need!(),
             "--floatformat" => opts.floatformat = Some(need!()),
-            "--ignore-formats" => opts.ignore_formats = vec![need!()],
+            "--ignore-formats" => {
+                opts.ignore_formats =
+                    match take_many(&toks, &mut used, &mut j, inline.clone(), &name) {
+                        Ok(v) => v,
+                        Err(e) => return e,
+                    };
+            }
             "-l" | "--lineterminator" => lineterminator = need!(),
             "-n" | "--sheetname" => opts.sheet_name = Some(need!()),
             "-p" | "--sheetdelimiter" => sheetdelimiter = need!(),
