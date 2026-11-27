@@ -149,6 +149,17 @@ that must each go red — `f6-big.xlsx` moved away, `ALLOW_SKIP` widened with
 `f8-merged.xlsx` moved away, `f8-merged.xlsx` moved away alone, and one case
 line commented out (the `EXPECTED_CASES` total catches it).
 
+It also **clones the commit to a temporary directory and gates the clone**:
+fixtures generated there, built there, `tools/parity.sh` run there. The worktree
+is not trusted, because a generated input or an untracked golden made the
+worktree green while a clean clone failed (issue #13). The script refuses to run
+at all while the working tree is dirty — an uncommitted fix has not been gated —
+so the order is: commit, `bash tools/gates.sh`, push only on `gates: all green`.
+
+There is no CI: the token that pushes this repository has no `workflow` scope, so
+GitHub rejects any commit that adds `.github/workflows/`. The gate above plus the
+same run from a fresh `git clone` is the whole of it; there is no badge to trust.
+
 ## Layout
 
 ```
