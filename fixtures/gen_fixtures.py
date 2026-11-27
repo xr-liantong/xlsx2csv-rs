@@ -390,6 +390,39 @@ def f11_literal_cr():
     PATHS.append(path)
 
 
+def f12_big5():
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "big5"
+    ws.append(["kind", "value", "note"])
+    ws.append(["繁體中文", "臺北市", "測試"])
+    ws.append(["中文", "香港", "資料"])
+    ws.append(["English", "Taipei", 42])
+    return save(wb, "f12-big5.xlsx")
+
+
+def f13_shift_jis():
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "sjis"
+    ws.append(["kind", "value", "note"])
+    ws.append(["日本語", "東京都", "あいうえお"])
+    ws.append(["カタカナ", "漢字", "テスト"])
+    ws.append(["English", "Tokyo", 42])
+    return save(wb, "f13-shift-jis.xlsx")
+
+
+def f14_koi8r():
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "koi8"
+    ws.append(["kind", "value", "note"])
+    ws.append(["Привет", "Москва", "ЖУРНАЛ"])
+    ws.append(["Тест", "Россия", "Ёлка"])
+    ws.append(["English", "Moscow", 42])
+    return save(wb, "f14-koi8-r.xlsx")
+
+
 def main(argv):
     global OUT
     if len(argv) > 1:
@@ -406,6 +439,9 @@ def main(argv):
     f9_shared_strings()
     f10_edges()
     f11_literal_cr()
+    f12_big5()
+    f13_shift_jis()
+    f14_koi8r()
     for path in PATHS:
         normalize(path)
 

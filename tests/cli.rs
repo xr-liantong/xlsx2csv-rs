@@ -99,3 +99,46 @@ fn ignore_formats_is_nargs_plus() {
         "second value became an outfile"
     );
 }
+
+/// `-c` never falls back to UTF-8: a name we cannot honour exits 1 and leaves
+/// no file behind, and the codecs we do honour are the CPython-exact ones.
+#[test]
+fn output_encoding_fails_loudly() {
+    if skip("f1-basic") {
+        return;
+    }
+    let f = fixture("f1-basic").unwrap();
+    let out = std::env::temp_dir().join("xlsx2csv-rs-codec-test.csv");
+    let _ = std::fs::remove_file(&out);
+    let out_s = out.to_string_lossy().to_string();
+    for enc in ["gbk-ish", "euc-kr", "utf-32"] {
+        let got = run(&["-c", enc, &f, &out_s]);
+        assert_eq!(
+            got.status.code(),
+            Some(1),
+            "-c {enc}: rc {:?}, stderr {}",
+            got.status.code(),
+            String::from_utf8_lossy(&got.stderr)
+        );
+        assert!(
+            String::from_utf8_lossy(&got.stderr).contains("unknown encoding"),
+            "-c {enc}: stderr {}",
+            String::from_utf8_lossy(&got.stderr)
+        );
+        // Upstream opens the file before the codec lookup fails, leaving an
+        // empty file behind: same shape here, never a UTF-8 fallback.
+        if let Ok(meta) = std::fs::metadata(&out) {
+            assert_eq!(meta.len(), 0, "-c {enc} wrote bytes under a wrong name");
+        }
+        let _ = std::fs::remove_file(&out);
+    }
+    // The four CJK/Cyrillic codecs are supported and write to the file only.
+    if let Some(f3) = fixture("f3-floats") {
+        let gbk = run(&["-c", "gbk", &f3, &out_s]);
+        assert_eq!(gbk.status.code(), Some(0));
+        assert!(gbk.stdout.is_empty(), "-c must not touch stdout");
+        let bytes = std::fs::read(&out).expect("read encoded output");
+        assert_eq!(bytes.len(), 209, "f3 -c gbk byte count");
+    }
+    let _ = std::fs::remove_file(&out);
+}

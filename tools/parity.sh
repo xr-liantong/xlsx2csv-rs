@@ -160,6 +160,12 @@ check_enc() {
 check_enc f3-floats f3-floats.utf16le.golden.csv utf-16-le
 check_enc f3-floats f3-floats.cp1252.golden.csv cp1252
 check_enc f3-floats f3-floats.utf16.golden.csv utf-16
+# CJK / Cyrillic legacy codecs: the port carries CPython's exact byte tables
+# (see tools/gen_codec_tables.py), so these must match upstream byte for byte.
+check_enc f3-floats f3-floats.gbk.golden.csv gbk
+check_enc f12-big5 f12-big5.big5.golden.csv big5
+check_enc f13-shift-jis f13-shift-jis.shift-jis.golden.csv shift_jis
+check_enc f14-koi8-r f14-koi8-r.koi8-r.golden.csv koi8-r
 
 echo "parity: $pass passed, $fail failed, $skip skipped, $bad unexpected skip(s)"
 [ "$bad" -eq 0 ] || {
