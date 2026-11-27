@@ -18,7 +18,10 @@
 set -u
 cd "$(dirname "$0")/.." || exit 2
 
-BIN=target/release/xlsx2csv-rs
+# Follow CARGO_TARGET_DIR: cargo writes there, so a hard-coded target/ makes the
+# gate run a binary that does not exist (or an old one) and the reverse tests go
+# green for the wrong reason (#10 in sqlformat, same bug here).
+BIN=${CARGO_TARGET_DIR:-target}/release/xlsx2csv-rs
 rc=0
 
 say() { printf '\n== %s\n' "$1"; }
@@ -41,10 +44,12 @@ say "tests"
 cargo test --release --quiet || rc=1
 
 say "parity"
-sh tools/parity.sh "$BIN" || rc=1
+parity_green=0
+if sh tools/parity.sh "$BIN"; then parity_green=1; else rc=1; fi
 
 say "cli args"
-bash tools/cli-args.sh "$BIN" || rc=1
+cliargs_green=0
+if bash tools/cli-args.sh "$BIN"; then cliargs_green=1; else rc=1; fi
 
 # Three counters guard the suites and they must stay consistent: parity.sh fixes
 # the shell gate at 36 cases, tests/parity.rs fixes the library-level subset at
@@ -116,50 +121,68 @@ restore() {
 trap 'restore; exit 1' INT TERM
 trap restore EXIT
 
-expect_red() {
+expect_red_specific() {
     label=$1
-    shift
+    keyword=$2
+    shift 2
     if "$@" >"$tmp/out" 2>&1; then
-        echo "FAIL reverse test: $label -- parity stayed green"
+        echo "FAIL reverse test: $label -- the gate stayed green"
         rc=1
-    else
-        echo "PASS reverse test: $label (rc=$?)"
+        return
     fi
+    if ! grep -q -- "$keyword" "$tmp/out"; then
+        echo "FAIL reverse test: $label -- red for the wrong reason (no '$keyword')"
+        rc=1
+        return
+    fi
+    echo "PASS reverse test: $label"
 }
 
 say "reverse tests"
 
+# The reverse tests prove the gate goes red for the right reason, so they only
+# mean something while it is green: with no binary at all every case fails and a
+# keyword can appear by accident. sqlformat learned this the same way.
+if [ "$parity_green" -ne 1 ] || [ "$cliargs_green" -ne 1 ]; then
+    echo "FAIL reverse tests -- parity/cli-args are not green, so they would prove nothing"
+    rc=1
+    say "gates: FAILED"
+    exit "$rc"
+fi
+
 # 1. The case that was swallowed before: f6-big.xlsx gone means f6-big never
 #    runs, while `f6-big` is still on the allow-list by name.
 mv fixtures/f6-big.xlsx "$tmp/f6-big.xlsx"
-expect_red "f6-big.xlsx missing (allow-list must not match on a name alone)" \
-    sh tools/parity.sh "$BIN"
+expect_red_specific "f6-big.xlsx missing (allow-list must not match on a name alone)" \
+    "fixture missing: fixtures/f6-big.xlsx" sh tools/parity.sh "$BIN"
 mv "$tmp/f6-big.xlsx" fixtures/f6-big.xlsx
 
 # 2. No environment variable may widen the allow-list: with f8-merged.xlsx
 #    gone and ALLOW_SKIP naming it, parity must still fail.
 mv fixtures/f8-merged.xlsx "$tmp/f8-merged.xlsx"
-expect_red "ALLOW_SKIP cannot widen the allow-list" \
-    env ALLOW_SKIP="f6-big f8-merged" sh tools/parity.sh "$BIN"
+expect_red_specific "ALLOW_SKIP cannot widen the allow-list" \
+    "2 unexpected skip(s)" env ALLOW_SKIP="f6-big f8-merged" sh tools/parity.sh "$BIN"
 
 # 3. A plain missing fixture is a setup error, not a skip.
-expect_red "f8-merged.xlsx missing" sh tools/parity.sh "$BIN"
+expect_red_specific "f8-merged.xlsx missing" \
+    "fixture missing: fixtures/f8-merged.xlsx" sh tools/parity.sh "$BIN"
 mv "$tmp/f8-merged.xlsx" fixtures/f8-merged.xlsx
 
 # 4. A case that is quietly dropped (commented out) must fall foul of the
 #    hard-coded EXPECTED_CASES total in parity.sh.
 sed 's/^check f1-basic f1-basic.golden.csv$/# &/' tools/parity.sh >"$scripts/parity-dropped.sh"
-expect_red "one case commented out (total must be fixed at 36)" \
-    sh "$scripts/parity-dropped.sh" "$BIN"
+expect_red_specific "one case commented out (total must be fixed at 36)" \
+    "35 cases handled, expected 36" sh "$scripts/parity-dropped.sh" "$BIN"
 
 # 5. The argparse suite has the same failure mode as parity: a case that stops
 #    running (or a total that gets lowered to match) must go red.
 sed '0,/^run_case /s//# &/' tools/cli-args.sh >"$scripts/cli-args-dropped.sh"
-expect_red "one argparse case commented out (total must be fixed at 13)" \
-    bash "$scripts/cli-args-dropped.sh" "$BIN"
+expect_red_specific "one argparse case commented out (total must be fixed at 40)" \
+    "39 cases handled, expected 40" bash "$scripts/cli-args-dropped.sh" "$BIN"
 
-sed 's/^EXPECTED_CASES=13$/EXPECTED_CASES=12/' tools/cli-args.sh >"$scripts/cli-args-total.sh"
-expect_red "argparse total lowered to 12" bash "$scripts/cli-args-total.sh" "$BIN"
+sed "s/^EXPECTED_CASES=40$/EXPECTED_CASES=39/" tools/cli-args.sh >"$scripts/cli-args-total.sh"
+expect_red_specific "argparse total lowered to 39" \
+    "40 cases handled, expected 39" bash "$scripts/cli-args-total.sh" "$BIN"
 
 say "gates: $([ "$rc" -eq 0 ] && echo 'all green' || echo 'FAILED')"
 exit "$rc"

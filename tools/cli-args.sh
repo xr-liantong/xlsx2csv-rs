@@ -20,16 +20,47 @@ BIN=${1:-target/release/xlsx2csv-rs}
 UP="python3 upstream/xlsx2csv.py"
 FIX=fixtures
 
-# Two cases from #14 are deliberately absent: `--delimiter=` and `-d ''` make
-# upstream raise an IndexError traceback (rc=1) rather than report an error, so
-# there is no behaviour worth copying.  See KNOWN-GAPS.
-EXPECTED_CASES=13
+# The judgement rule, in the gate rather than in a document: rc must match
+# byte for byte, stdout must match byte for byte, and stderr must match after
+# the program name is normalised.  Error paths keep the same bar except where
+# upstream dies with a Python traceback (`--delimiter=`, `-d ''`): there rc and
+# stdout must match, and this port must never accept input upstream rejects.
+# A cleaner message is an improvement; accepting more than upstream is a bug.
+#
+# The cases below are the union of what issue #14 listed and the 40-case matrix
+# that found it, so the gate is the same measurement a reviewer would repeat by
+# hand.
+EXPECTED_CASES=40
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 same=0
 diff=0
+
+# run_case_known <name> <args...>: for the cases where upstream dies with a
+# Python traceback. rc and stdout must match; stderr is not compared, but the
+# port must still fail (never succeed where upstream failed).
+run_case_known() {
+    local name=$1
+    shift
+    set +e
+    $UP "$@" </dev/null >"$tmp/up.out" 2>"$tmp/up.err"
+    local up_rc=$?
+    "$BIN" "$@" </dev/null >"$tmp/rs.out" 2>"$tmp/rs.err"
+    local rs_rc=$?
+    set -e
+    local bad=""
+    [ "$up_rc" = "$rs_rc" ] || bad="rc $up_rc vs $rs_rc"
+    cmp -s "$tmp/up.out" "$tmp/rs.out" || bad="${bad:+$bad; }stdout $(wc -c <"$tmp/up.out") B vs $(wc -c <"$tmp/rs.out") B"
+    if [ -z "$bad" ]; then
+        echo "ok   $name (known: upstream traceback)"
+        same=$((same + 1))
+    else
+        echo "DIFF $name ($bad)"
+        diff=$((diff + 1))
+    fi
+}
 
 normalise() {
     sed -e 's/xlsx2csv\.py/<PROG>/g' -e 's/xlsx2csv-rs/<PROG>/g' \
@@ -87,11 +118,45 @@ run_case "flag with = value (--skipemptycolumns=1)" --skipemptycolumns=1 "$FIX/f
 # E: the same `=` spelling on an option that does take a value is a value.
 run_case "value option with = value (-E=S1)" -E=S1 "$FIX/f4-sheets.xlsx"
 run_case "value option with = value (-d=,)" -d=, "$FIX/f1-basic.xlsx"
+# The rest of the #14 matrix: other `=` spellings, values that look like
+# options, prefixes that must be unique or reported ambiguous, and the two
+# regex-valued short options that used to be silently ignored.
+run_case "--hyperlinks=x" --hyperlinks=x "$FIX/f4-sheets.xlsx"
+run_case "-m=1" -m=1 "$FIX/f4-sheets.xlsx"
+run_case "--sci-float=1" --sci-float=1 "$FIX/f4-sheets.xlsx"
+run_case "--version=x" --version=x
+run_case "-s=-1" -s=-1 "$FIX/f4-sheets.xlsx"
+run_case "-s=(empty)" -s= "$FIX/f4-sheets.xlsx"
+run_case "-l @=x" -l @=x "$FIX/f4-sheets.xlsx"
+run_case "-c=ascii -a" -c=ascii -a "$FIX/f4-sheets.xlsx"
+run_case "--delimiter=,," --delimiter=,, "$FIX/f1-basic.xlsx"
+run_case "-E=S1 -a" -E=S1 -a "$FIX/f4-sheets.xlsx"
+run_case "-I=S1 -a" -I=S1 -a "$FIX/f4-sheets.xlsx"
+run_case "-E=S1 -E=S3 -a" -E=S1 -E=S3 -a "$FIX/f4-sheets.xlsx"
+run_case "-E=^S1$" -E=^S1$ -a "$FIX/f4-sheets.xlsx"
+run_case "-E=.1" -E=.1 -a "$FIX/f4-sheets.xlsx"
+run_case "-E=S[1-3]" -E=S[1-3] -a "$FIX/f4-sheets.xlsx"
+run_case "--ignore-formats=number" --ignore-formats=number -a "$FIX/f4-sheets.xlsx"
+run_case "--ignore_formats=number (underscore)" --ignore_formats=number -a "$FIX/f4-sheets.xlsx"
+run_case "--e (prefix ambiguous)" --e "$FIX/f4-sheets.xlsx"
+run_case "-- delimiter then two positionals" -- "$FIX/f1-basic.xlsx" "$tmp/o.csv"
+run_case "-l 0" -l 0 "$FIX/f4-sheets.xlsx"
+run_case "-l 1" -l 1 "$FIX/f4-sheets.xlsx"
+run_case "--skipemptycolumns 0 (value for a flag)" --skipemptycolumns 0 "$FIX/f4-sheets.xlsx"
+run_case "-n 'S1 ' (trailing space)" -a -n "S1 " "$FIX/f4-sheets.xlsx"
+run_case "-aS1 (cluster ending in an option that takes a value)" -aS1 "$FIX/f4-sheets.xlsx"
+
+# The two cases where upstream raises IndexError instead of reporting: rc and
+# stdout only, and the port must not be laxer than upstream.
+run_case_known "--delimiter=(empty, upstream IndexError)" --delimiter= "$FIX/f1-basic.xlsx"
+run_case_known "-d '' (empty, upstream IndexError)" -d "" "$FIX/f1-basic.xlsx"
+
 # F: more than two positional arguments leaves the extras unrecognised.
 run_case "three positionals" "$FIX/f1-basic.xlsx" "$tmp/a.csv" "$tmp/b.csv"
 # G: `-` is stdin, and a bad stdin is reported as STDIN, not as `-`.
 printf garbage >"$tmp/garbage"
 STDIN_CASE=$tmp/garbage run_case "garbage on stdin" -
+STDIN_CASE=$FIX/f1-basic.xlsx run_case "valid xlsx on stdin" -
 
 
 total=$((same + diff))
