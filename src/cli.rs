@@ -392,6 +392,11 @@ struct State {
     output_encoding: String,
     positionals: Vec<String>,
     extras: Vec<String>,
+    /// argparse fills the positional pattern one *run* at a time, a run being
+    /// the bare arguments between option tokens. Once `xlsxfile` has been
+    /// assigned, the next run has nowhere to go: `FILE -q all OUT.csv` is
+    /// `unrecognized arguments: OUT.csv`, not "the outfile".
+    run_break: bool,
 }
 
 impl State {
@@ -408,6 +413,18 @@ impl State {
             output_encoding: "utf-8".to_string(),
             positionals: Vec::new(),
             extras: Vec::new(),
+            run_break: false,
+        }
+    }
+
+    /// Place one bare argument the way argparse does: inside a run the slots
+    /// fill up, after an option has closed the run the extras are collected.
+    fn push_positional(&mut self, arg: String) {
+        if self.run_break && !self.positionals.is_empty() {
+            self.extras.push(arg);
+        } else {
+            self.positionals.push(arg);
+            self.run_break = false;
         }
     }
 
@@ -494,7 +511,7 @@ pub fn parse(argv: &[String]) -> Outcome {
         let arg = &argv[i];
         i += 1;
         if literal {
-            state.positionals.push(arg.clone());
+            state.push_positional(arg.clone());
             continue;
         }
         if arg == "--" {
@@ -502,9 +519,10 @@ pub fn parse(argv: &[String]) -> Outcome {
             continue;
         }
         if arg == "-" || !arg.starts_with('-') || is_negative_number(arg) {
-            state.positionals.push(arg.clone());
+            state.push_positional(arg.clone());
             continue;
         }
+        state.run_break = true;
         if let Some(rest) = arg.strip_prefix("--") {
             let (given, inline) = match rest.split_once('=') {
                 Some((name, value)) => (name, Some(value)),

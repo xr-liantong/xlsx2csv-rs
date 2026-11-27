@@ -75,7 +75,10 @@ def build(path, rng):
 def run(cmd, path, args):
     full = cmd + args + [path]
     done = subprocess.run(full, capture_output=True)
-    return done.returncode, done.stdout, done.stderr, " ".join(full[2:])
+    # argparse prints argv[0]'s basename in usage errors; the two binaries have
+    # different names, so compare the rest of the line, not the program name.
+    stderr = done.stderr.replace(b"xlsx2csv.py", b"xlsx2csv-rs")
+    return done.returncode, done.stdout, stderr, " ".join(full[2:])
 
 def main():
     parser = argparse.ArgumentParser()

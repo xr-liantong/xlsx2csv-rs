@@ -142,3 +142,46 @@ fn output_encoding_fails_loudly() {
     }
     let _ = std::fs::remove_file(&out);
 }
+
+/// argparse fills the positionals of one *run* (the bare arguments between
+/// options) and then has nowhere to put a later run: `FILE -q all OUT.csv` is
+/// `unrecognized arguments: OUT.csv`, exit 2 — not "write OUT.csv".
+/// The port used to accept it and wrote the file, which is the worse failure:
+/// the user's real output path was silently taken as the outfile.
+#[test]
+fn a_later_positional_run_is_unrecognized() {
+    if skip("f3-floats") {
+        return;
+    }
+    let f = fixture("f3-floats").unwrap();
+    let out = std::env::temp_dir().join(format!("x2c-run-{}.csv", std::process::id()));
+    let _ = std::fs::remove_file(&out);
+    let out_text = out.to_string_lossy().to_string();
+
+    let split = run(&[&f, "-q", "all", &out_text]);
+    assert_eq!(
+        split.status.code(),
+        Some(2),
+        "FILE -q all OUT must be rejected"
+    );
+    let stderr = String::from_utf8_lossy(&split.stderr);
+    assert!(
+        stderr.contains("error: unrecognized arguments: ") && stderr.contains("x2c-run-"),
+        "stderr: {stderr}"
+    );
+    assert!(!out.exists(), "the rejected OUT.csv must not be created");
+
+    // The same two positionals in one run are fine, in either order around the
+    // options.
+    let before = std::env::temp_dir().join(format!("x2c-run-a-{}.csv", std::process::id()));
+    let contiguous = run(&["-q", "all", &f, &before.to_string_lossy()]);
+    assert_eq!(contiguous.status.code(), Some(0));
+    assert!(before.exists(), "-q all FILE OUT keeps OUT");
+    let _ = std::fs::remove_file(&before);
+
+    let after = std::env::temp_dir().join(format!("x2c-run-b-{}.csv", std::process::id()));
+    let trailing = run(&[&f, &after.to_string_lossy(), "-q", "all"]);
+    assert_eq!(trailing.status.code(), Some(0));
+    assert!(after.exists(), "FILE OUT -q all keeps OUT");
+    let _ = std::fs::remove_file(&after);
+}
