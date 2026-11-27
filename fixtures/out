@@ -6,7 +6,7 @@ PASS f4-sheets -a -> f4-sheets.a.golden.csv
 PASS f4-sheets -s 2 -> f4-sheets.s2.golden.csv
 PASS f4-sheets -n S2 名称 -> f4-sheets.n.golden.csv
 PASS f5-quirks  -> f5-quirks.golden.csv
-PASS f6-big  -> f6-big.golden.csv
+SKIP f6-big (3.3 MB golden is not tracked by design, allowed)
 PASS f7-hyperlinks --hyperlinks -> f7-hyperlinks.golden.csv
 PASS f7-hyperlinks  -> f7-hyperlinks.plain.golden.csv
 PASS f8-merged -m -> f8-merged.golden.csv
@@ -33,5 +33,5 @@ PASS f3-floats -c gbk
 PASS f12-big5 -c big5
 PASS f13-shift-jis -c shift_jis
 PASS f14-koi8-r -c koi8-r
-parity: 35 passed, 0 failed, 0 skipped, 0 unexpected skip(s)
+parity: 34 passed, 0 failed, 1 skipped, 0 unexpected skip(s)
 parity: 35 cases handled, expected 36 (executed + allowed skips)

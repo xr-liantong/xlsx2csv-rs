@@ -1,12 +1,20 @@
 #!/bin/sh
 # One-command gate for xlsx2csv-rs.
 #
-#   tools/gates.sh            # fixtures + fmt + clippy + test + parity + reverse tests
+#   tools/gates.sh            # clean clone + fixtures + fmt + clippy + test + parity + reverse
 #   tools/gates.sh --no-fix   # skip regenerating the git-ignored fixtures
 #
-# The reverse tests are the point of this script (issue #7): each of them makes
-# a case unrunnable on purpose and fails unless tools/parity.sh turns red. A
-# gate that stays green while it checks less than it claims is a bug.
+# Two lessons are baked in here.
+#
+# Issue #7: a case that silently stops running still reported green. The reverse
+# tests below make a case unrunnable on purpose and fail unless parity.sh turns
+# red, so the gate proves it can go red.
+#
+# Issue #13: the worktree had generated inputs and untracked goldens, so parity
+# was green for files a clean clone would never see. The clean-clone stage below
+# runs the same build and parity from the committed tree only, and it refuses to
+# run at all while the worktree is dirty -- an uncommitted fix has not been
+# gated. Push only after this script ends with `gates: all green`.
 set -u
 cd "$(dirname "$0")/.." || exit 2
 
@@ -46,6 +54,42 @@ echo "parity.sh EXPECTED_CASES=$shell_total  tests/parity.rs EXPECTED_CASES=$tes
 if [ -z "$shell_total" ] || [ -z "$test_total" ] || [ "$test_total" -gt "$shell_total" ]; then
     echo "gates: counter mismatch -- tests claim $test_total cases, shell gate runs $shell_total" >&2
     rc=1
+fi
+
+# --- clean-clone gate: the committed tree must pass on its own --------------
+#
+# The clone sees only what git tracks: no generated `.xlsx`, no untracked
+# golden, no build cache. That is what a stranger gets from `git clone`, and it
+# is the configuration in which #13 failed while the worktree was green.
+
+say "clean clone"
+if [ -n "$(git status --porcelain)" ]; then
+    echo "FAIL clean clone -- working tree is dirty; commit first, the clone only sees commits"
+    rc=1
+else
+    clone_root=$(mktemp -d) || exit 2
+    clone=$clone_root/repo
+    if git clone --quiet --no-hardlinks "$PWD" "$clone"; then
+        (
+            cd "$clone" || exit 2
+            unset CARGO_TARGET_DIR
+            python3 fixtures/gen_fixtures.py >/dev/null || exit 2
+            cargo build --release --quiet || exit 2
+            sh tools/parity.sh target/release/xlsx2csv-rs
+        ) >"$clone_root/out" 2>&1
+        clone_rc=$?
+        if [ "$clone_rc" -eq 0 ]; then
+            echo "PASS clean clone ($(tail -n 1 "$clone_root/out"))"
+        else
+            echo "FAIL clean clone (rc=$clone_rc)"
+            tail -n 20 "$clone_root/out"
+            rc=1
+        fi
+    else
+        echo "FAIL clean clone -- git clone failed"
+        rc=1
+    fi
+    rm -rf "$clone_root"
 fi
 
 # --- reverse tests: the gate must go red when a case stops running ----------
