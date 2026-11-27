@@ -1,0 +1,37 @@
+PASS f1-basic -d ; -> f1-basic.d-semi.golden.csv
+PASS f2-dates  -> f2-dates.golden.csv
+PASS f3-floats  -> f3-floats.golden.csv
+PASS f4-sheets  -> f4-sheets.golden.csv
+PASS f4-sheets -a -> f4-sheets.a.golden.csv
+PASS f4-sheets -s 2 -> f4-sheets.s2.golden.csv
+PASS f4-sheets -n S2 名称 -> f4-sheets.n.golden.csv
+PASS f5-quirks  -> f5-quirks.golden.csv
+PASS f6-big  -> f6-big.golden.csv
+PASS f7-hyperlinks --hyperlinks -> f7-hyperlinks.golden.csv
+PASS f7-hyperlinks  -> f7-hyperlinks.plain.golden.csv
+PASS f8-merged -m -> f8-merged.golden.csv
+PASS f8-merged  -> f8-merged.plain.golden.csv
+PASS f5-quirks --no-line-breaks -> f5-quirks.nlb.golden.csv
+PASS f1-basic --no-line-breaks -> f1-basic.nlb.golden.csv
+PASS f4-sheets -a -I ^S2 -> f4-sheets.i-s2.golden.csv
+PASS f4-sheets -a -I S1 S2 -> f4-sheets.i-two.golden.csv
+PASS f4-sheets -a -E ^S -> f4-sheets.e-s.golden.csv
+PASS f9-shared  -> f9-shared.golden.csv
+PASS f9-shared -e -> f9-shared.e.golden.csv
+PASS f11-literal-cr  -> f11-literal-cr.golden.csv
+PASS f11-literal-cr -e -> f11-literal-cr.e.golden.csv
+PASS f10-edges  -> f10-edges.golden.csv
+PASS f10-edges -q nonnumeric -> f10-edges.qnonnumeric.golden.csv
+PASS f10-edges --floatformat %.3f -> f10-edges.ff3.golden.csv
+PASS f3-floats --floatformat %e -> f3-floats.e.golden.csv
+PASS f3-floats --floatformat %g -> f3-floats.g.golden.csv
+PASS f3-floats --floatformat %.0f -> f3-floats.f0.golden.csv
+PASS f3-floats -c utf-16-le
+PASS f3-floats -c cp1252
+PASS f3-floats -c utf-16
+PASS f3-floats -c gbk
+PASS f12-big5 -c big5
+PASS f13-shift-jis -c shift_jis
+PASS f14-koi8-r -c koi8-r
+parity: 35 passed, 0 failed, 0 skipped, 0 unexpected skip(s)
+parity: 35 cases handled, expected 36 (executed + allowed skips)

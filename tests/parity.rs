@@ -9,6 +9,16 @@ use xlsx2csv_rs::csvw::Quoting;
 use xlsx2csv_rs::encoding::{EncodedWriter, Encoding};
 use xlsx2csv_rs::port::{ConvertOptions, Xlsx2csv};
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+// Issue #7: a gate that quietly stops checking cases is worse than a red one.
+// `run_case` counts every case it handles and the single `golden_parity` test
+// asserts `executed + allowed-skip == EXPECTED_CASES`, so dropping a call while
+// leaving the problem hidden is impossible.
+static EXECUTED: AtomicUsize = AtomicUsize::new(0);
+static SKIPPED: AtomicUsize = AtomicUsize::new(0);
+const EXPECTED_CASES: usize = 27;
+
 fn read_fixture(path: &str) -> Option<Vec<u8>> {
     std::fs::read(path).ok()
 }
@@ -33,12 +43,14 @@ fn run_case(
         Ok(bytes) => bytes,
         Err(_) if fixture == "f6-big" => {
             eprintln!("skip f6-big: fixtures/{golden} is not tracked");
+            SKIPPED.fetch_add(1, Ordering::Relaxed);
             return;
         }
         Err(err) => panic!("fixtures/{golden}: {err}"),
     };
     let opts = ConvertOptions::default();
     let mut book = Xlsx2csv::open(&format!("fixtures/{fixture}.xlsx")).expect("open fixture");
+    EXECUTED.fetch_add(1, Ordering::Relaxed);
     let got = f(&mut book, &opts);
     assert_eq!(
         got.len(),
@@ -52,7 +64,6 @@ fn run_case(
     }
 }
 
-#[test]
 fn golden_bytes_match() {
     run_case("f6-big", "f6-big.golden.csv", |book, opts| {
         let mut buf = Vec::new();
@@ -163,7 +174,6 @@ fn golden_bytes_match() {
 /// `<name>csv`, and `--continue-on-error` walks past a file that is not a zip.
 /// `-q nonnumeric` quotes every field: CPython only leaves `int`/`float`
 /// objects unquoted, and xlsx2csv hands the writer strings.
-#[test]
 fn nonnumeric_quoting_matches_upstream() {
     run_case(
         "f10-edges",
@@ -180,7 +190,6 @@ fn nonnumeric_quoting_matches_upstream() {
 
 /// `-c/--outputencoding` writes the file through the named codec. Upstream
 /// only applies it to file output, so the goldens are whole files.
-#[test]
 fn output_encoding_matches_goldens() {
     for (golden, enc) in [
         ("f3-floats.utf16le.golden.csv", "utf-16-le"),
@@ -202,7 +211,6 @@ fn output_encoding_matches_goldens() {
 
 /// A character the codec cannot represent fails like CPython, with the codec
 /// name and the character in the message.
-#[test]
 fn output_encoding_reports_unencodable() {
     let Some(_) = read_fixture("fixtures/f1-basic.xlsx") else {
         eprintln!("skip encoding error case: fixture missing");
@@ -224,7 +232,6 @@ fn output_encoding_reports_unencodable() {
 
 /// `--floatformat` is Python's `%` operator on a float, not printf: `%e`
 /// always prints two exponent digits, `%g` strips mantissa zeros only.
-#[test]
 fn floatformat_conversions_match_upstream() {
     for (golden, fmt) in [
         ("f3-floats.e.golden.csv", "%e"),
@@ -243,7 +250,6 @@ fn floatformat_conversions_match_upstream() {
 
 /// Negative serial fractions used to wrap the hour/minute fields through u32,
 /// and `--floatformat %.3f` used to ignore the precision.
-#[test]
 fn edge_values_match_upstream() {
     run_case("f10-edges", "f10-edges.golden.csv", |book, opts| {
         let mut buf = Vec::new();
@@ -259,7 +265,6 @@ fn edge_values_match_upstream() {
     });
 }
 
-#[test]
 fn directory_input_recurses_and_continues() {
     if read_fixture("fixtures/f1-basic.xlsx").is_none()
         || read_fixture("fixtures/f3-floats.xlsx").is_none()
@@ -312,7 +317,6 @@ fn directory_input_recurses_and_continues() {
 /// (wrapped block, `prog: error:` prefix, positional group on its own line) is
 /// part of the port's promise. Each assertion below is one byte-level property
 /// that used to be wrong before #5.
-#[test]
 fn stderr_matches_argparse_shape() {
     let bin = env!("CARGO_BIN_EXE_xlsx2csv-rs");
     let prog = "xlsx2csv-rs";
@@ -365,7 +369,6 @@ fn stderr_matches_argparse_shape() {
 
 /// Issue #11: XML 1.0 §2.11 end-of-line handling. A *literal* `\r` in a text
 /// node becomes `\n` (f11); a `&#13;` character reference does not (f9).
-#[test]
 fn xml_eol_normalisation_matches_goldens() {
     for (fixture, golden, escape) in [
         ("f9-shared", "f9-shared.golden.csv", false),
@@ -381,4 +384,27 @@ fn xml_eol_normalisation_matches_goldens() {
             buf
         });
     }
+}
+
+/// Runs every case exactly once and checks the declared total, so a gate that
+/// silently shrinks (issue #7) cannot pass.
+#[test]
+fn golden_parity() {
+    golden_bytes_match();
+    nonnumeric_quoting_matches_upstream();
+    output_encoding_matches_goldens();
+    output_encoding_reports_unencodable();
+    floatformat_conversions_match_upstream();
+    edge_values_match_upstream();
+    directory_input_recurses_and_continues();
+    stderr_matches_argparse_shape();
+    xml_eol_normalisation_matches_goldens();
+
+    let executed = EXECUTED.load(Ordering::Relaxed);
+    let skipped = SKIPPED.load(Ordering::Relaxed);
+    assert_eq!(
+        executed + skipped,
+        EXPECTED_CASES,
+        "cases executed ({executed}) + allowed skips ({skipped}) != expected {EXPECTED_CASES}"
+    );
 }

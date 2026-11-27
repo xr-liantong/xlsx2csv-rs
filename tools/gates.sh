@@ -1,0 +1,87 @@
+#!/bin/sh
+# One-command gate for xlsx2csv-rs.
+#
+#   tools/gates.sh            # fixtures + fmt + clippy + test + parity + reverse tests
+#   tools/gates.sh --no-fix   # skip regenerating the git-ignored fixtures
+#
+# The reverse tests are the point of this script (issue #7): each of them makes
+# a case unrunnable on purpose and fails unless tools/parity.sh turns red. A
+# gate that stays green while it checks less than it claims is a bug.
+set -u
+cd "$(dirname "$0")/.." || exit 2
+
+BIN=target/release/xlsx2csv-rs
+rc=0
+
+say() { printf '\n== %s\n' "$1"; }
+
+if [ "${1:-}" != "--no-fix" ]; then
+    say "fixtures"
+    python3 fixtures/gen_fixtures.py >/dev/null || { echo "gates: fixture generation failed" >&2; exit 2; }
+fi
+
+say "build"
+cargo build --release --quiet || exit 2
+
+say "fmt"
+cargo fmt --check || rc=1
+
+say "clippy"
+cargo clippy --release --all-targets --quiet -- -D warnings || rc=1
+
+say "tests"
+cargo test --release --quiet || rc=1
+
+say "parity"
+sh tools/parity.sh "$BIN" || rc=1
+
+# --- reverse tests: the gate must go red when a case stops running ----------
+
+tmp=$(mktemp -d) || exit 2
+restore() {
+    for f in "$tmp"/*; do
+        [ -e "$f" ] && mv "$f" "fixtures/$(basename "$f")"
+    done
+    rm -rf "$tmp"
+}
+trap 'restore; exit 1' INT TERM
+trap restore EXIT
+
+expect_red() {
+    label=$1
+    shift
+    if "$@" >"$tmp/out" 2>&1; then
+        echo "FAIL reverse test: $label -- parity stayed green"
+        rc=1
+    else
+        echo "PASS reverse test: $label (rc=$?)"
+    fi
+}
+
+say "reverse tests"
+
+# 1. The case that was swallowed before: f6-big.xlsx gone means f6-big never
+#    runs, while `f6-big` is still on the allow-list by name.
+mv fixtures/f6-big.xlsx "$tmp/f6-big.xlsx"
+expect_red "f6-big.xlsx missing (allow-list must not match on a name alone)" \
+    sh tools/parity.sh "$BIN"
+mv "$tmp/f6-big.xlsx" fixtures/f6-big.xlsx
+
+# 2. No environment variable may widen the allow-list: with f8-merged.xlsx
+#    gone and ALLOW_SKIP naming it, parity must still fail.
+mv fixtures/f8-merged.xlsx "$tmp/f8-merged.xlsx"
+expect_red "ALLOW_SKIP cannot widen the allow-list" \
+    env ALLOW_SKIP="f6-big f8-merged" sh tools/parity.sh "$BIN"
+
+# 3. A plain missing fixture is a setup error, not a skip.
+expect_red "f8-merged.xlsx missing" sh tools/parity.sh "$BIN"
+mv "$tmp/f8-merged.xlsx" fixtures/f8-merged.xlsx
+
+# 4. A case that is quietly dropped (commented out) must fall foul of the
+#    hard-coded EXPECTED_CASES total in parity.sh.
+sed 's/^check f1-basic f1-basic.golden.csv$/# &/' tools/parity.sh >"$tmp/parity-dropped.sh"
+expect_red "one case commented out (total must be fixed at 36)" \
+    sh "$tmp/parity-dropped.sh" "$BIN"
+
+say "gates: $([ "$rc" -eq 0 ] && echo 'all green' || echo 'FAILED')"
+exit "$rc"
