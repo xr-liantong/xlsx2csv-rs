@@ -238,9 +238,27 @@ pub fn parse(argv: &[String]) -> Outcome {
             "--no-line-breaks" => opts.no_line_breaks = true,
             "-c" | "--outputencoding" => outputencoding = need!(),
             "-d" | "--delimiter" => delimiter = need!(),
-            "-f" | "--dateformat" => opts.dateformat = Some(need!()),
-            "-t" | "--timeformat" => opts.timeformat = need!(),
-            "--floatformat" => opts.floatformat = Some(need!()),
+            // Upstream tests these with `if <option>:`, so an empty value is
+            // the same as not passing the flag (set_timeformat/set_floatformat
+            // and the dateformat branch all skip on a falsy value).
+            "-f" | "--dateformat" => {
+                let v = need!();
+                if !v.is_empty() {
+                    opts.dateformat = Some(v);
+                }
+            }
+            "-t" | "--timeformat" => {
+                let v = need!();
+                if !v.is_empty() {
+                    opts.timeformat = v;
+                }
+            }
+            "--floatformat" => {
+                let v = need!();
+                if !v.is_empty() {
+                    opts.floatformat = Some(v);
+                }
+            }
             "--ignore-formats" => {
                 opts.ignore_formats =
                     match take_many(&toks, &mut used, &mut j, inline.clone(), &name) {
@@ -249,7 +267,14 @@ pub fn parse(argv: &[String]) -> Outcome {
                     };
             }
             "-l" | "--lineterminator" => lineterminator = need!(),
-            "-n" | "--sheetname" => opts.sheet_name = Some(need!()),
+            "-n" | "--sheetname" => {
+                let v = need!();
+                // Upstream tests `if options.sheetname:`, so an empty name is
+                // falsy and means "no sheet selection" rather than a lookup.
+                if !v.is_empty() {
+                    opts.sheet_name = Some(v);
+                }
+            }
             "-p" | "--sheetdelimiter" => sheetdelimiter = need!(),
             "-q" | "--quoting" => quoting = need!(),
             "-s" | "--sheet" => {
@@ -467,7 +492,14 @@ pub fn run() -> i32 {
         Outcome::Run(args) => match crate::port::run(&args.input, &args.opts) {
             Ok(()) => 0,
             Err(e) => {
-                eprintln!("{e}\n");
+                // `-n <name>` is the one upstream path that writes its own
+                // newline (`sys.stderr.write(...)`) instead of going through
+                // `sys.exit(str(e) + "\n")`, so it prints a single newline.
+                if matches!(e, crate::errors::PortError::SheetNameNotFound(_)) {
+                    eprintln!("{e}");
+                } else {
+                    eprintln!("{e}\n");
+                }
                 e.exit_code()
             }
         },
