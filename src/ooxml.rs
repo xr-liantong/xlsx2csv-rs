@@ -16,21 +16,27 @@ impl<T: Read + Seek> ReadSeek for T {}
 pub struct Package {
     archive: zip::ZipArchive<Box<dyn ReadSeek>>,
     names: Vec<String>,
+    /// The name to report in errors: upstream shows "STDIN" for `-`.
+    source: String,
 }
 
 impl Package {
     pub fn open(path: &str) -> Result<Self, PortError> {
+        // Upstream replaces `-` with "STDIN" in `Xlsx2csv.__init__` before it
+        // opens anything, so a bad stream is reported as "Invalid xlsx file:
+        // STDIN", never as "Invalid xlsx file: -".
+        let shown = if path == "-" { "STDIN" } else { path };
         let src: Box<dyn ReadSeek> = if path == "-" {
             let mut buf = Vec::new();
             std::io::stdin().read_to_end(&mut buf)?;
             Box::new(Cursor::new(buf))
         } else {
-            Box::new(std::fs::File::open(path).map_err(|_| PortError::InvalidXlsx(path.into()))?)
+            Box::new(std::fs::File::open(path).map_err(|_| PortError::InvalidXlsx(shown.into()))?)
         };
         let archive =
-            zip::ZipArchive::new(src).map_err(|_| PortError::InvalidXlsx(path.to_string()))?;
+            zip::ZipArchive::new(src).map_err(|_| PortError::InvalidXlsx(shown.to_string()))?;
         let names = archive.file_names().map(|s| s.to_string()).collect();
-        Ok(Package { archive, names })
+        Ok(Package { archive, names, source: shown.to_string() })
     }
 
     /// Index of the first entry whose lowercased name equals `path` without
@@ -61,7 +67,7 @@ impl Package {
     pub fn require_part(&mut self, path: &str) -> Result<Vec<u8>, PortError> {
         match self.read_part(path)? {
             Some(b) => Ok(b),
-            None => Err(PortError::InvalidXlsx(path.to_string())),
+            None => Err(PortError::InvalidXlsx(self.source.clone())),
         }
     }
 }

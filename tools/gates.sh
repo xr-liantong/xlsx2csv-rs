@@ -43,7 +43,10 @@ cargo test --release --quiet || rc=1
 say "parity"
 sh tools/parity.sh "$BIN" || rc=1
 
-# Two counters guard the suite and they must stay consistent: parity.sh fixes
+say "cli args"
+bash tools/cli-args.sh "$BIN" || rc=1
+
+# Three counters guard the suites and they must stay consistent: parity.sh fixes
 # the shell gate at 36 cases, tests/parity.rs fixes the library-level subset at
 # 27. Adding a case means bumping both (or neither), and the tests may never
 # claim more cases than the shell gate runs.
@@ -51,8 +54,14 @@ shell_total=$(sed -n 's/^EXPECTED_CASES=\([0-9][0-9]*\)$/\1/p' tools/parity.sh)
 test_total=$(sed -n 's/^const EXPECTED_CASES: usize = \([0-9][0-9]*\);$/\1/p' tests/parity.rs)
 say "counters"
 echo "parity.sh EXPECTED_CASES=$shell_total  tests/parity.rs EXPECTED_CASES=$test_total"
+args_total=$(sed -n 's/^EXPECTED_CASES=\([0-9][0-9]*\)$/\1/p' tools/cli-args.sh)
+echo "cli-args.sh EXPECTED_CASES=$args_total"
 if [ -z "$shell_total" ] || [ -z "$test_total" ] || [ "$test_total" -gt "$shell_total" ]; then
     echo "gates: counter mismatch -- tests claim $test_total cases, shell gate runs $shell_total" >&2
+    rc=1
+fi
+if [ -z "$args_total" ]; then
+    echo "gates: counter mismatch -- cli-args.sh has no EXPECTED_CASES" >&2
     rc=1
 fi
 
@@ -139,6 +148,15 @@ mv "$tmp/f8-merged.xlsx" fixtures/f8-merged.xlsx
 sed 's/^check f1-basic f1-basic.golden.csv$/# &/' tools/parity.sh >"$tmp/parity-dropped.sh"
 expect_red "one case commented out (total must be fixed at 36)" \
     sh "$tmp/parity-dropped.sh" "$BIN"
+
+# 5. The argparse suite has the same failure mode as parity: a case that stops
+#    running (or a total that gets lowered to match) must go red.
+sed '0,/^run_case /s//# &/' tools/cli-args.sh >"$tmp/cli-args-dropped.sh"
+expect_red "one argparse case commented out (total must be fixed at 13)" \
+    bash "$tmp/cli-args-dropped.sh" "$BIN"
+
+sed 's/^EXPECTED_CASES=13$/EXPECTED_CASES=12/' tools/cli-args.sh >"$tmp/cli-args-total.sh"
+expect_red "argparse total lowered to 12" bash "$tmp/cli-args-total.sh" "$BIN"
 
 say "gates: $([ "$rc" -eq 0 ] && echo 'all green' || echo 'FAILED')"
 exit "$rc"
