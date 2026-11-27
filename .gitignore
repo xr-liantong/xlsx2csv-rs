@@ -20,3 +20,4 @@ fixtures/*.golden.csv
 # f6-big.golden.csv stays ignored: 3.3 MB, regenerated from the upstream
 # script (see KNOWN-GAPS), so a clean clone skips that one case only.
 __pycache__/
+fixtures/out

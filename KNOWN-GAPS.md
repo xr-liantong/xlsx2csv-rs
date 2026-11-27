@@ -154,9 +154,26 @@ usage block, the `prog: error: ...` prefix and the extra blank line that
 - The program name is `argv[0]`'s basename, as argparse does. Upstream prints
   `xlsx2csv.py` because that is how it is invoked; comparing bytes therefore
   needs the same binary name (`cp target/release/xlsx2csv-rs /tmp/xlsx2csv.py`).
-- `-d ''` crashes upstream (`IndexError: string index out of range`, exit 1,
-  traceback on stderr). We report `error: invalid delimiter` with exit 1 and no
-  output; the exit code and stdout match, the traceback does not.
+- `-d ''` and `--delimiter=` crash upstream (`IndexError: string index out of
+  range`, exit 1, traceback on stderr). We report `error: invalid delimiter`
+  with exit 1 and no output; the exit code and stdout match, the traceback does
+  not. Upstream therefore has no behaviour worth copying here, and both cases
+  are excluded from `tools/cli-args.sh`'s fixed total.
+
+## argparse semantics (#14)
+
+`tools/cli-args.sh` compares 13 argparse cases against upstream, one code path
+each: an explicit `=` on a flag (`-a=x`, `--skipemptycolumns=1`), a short
+cluster that ends in an unknown letter (`-ax` -> `-x`), a unique long prefix
+(`--skip`) and an ambiguous one (`--s`), an inline value (`-E=S1`, `-d=,`),
+three positional arguments, and garbage on stdin (`Invalid xlsx file: STDIN`).
+
+The judgement rule is the same as the rest of the gate, with one exception for
+error paths: rc, stdout bytes and stderr text must all match after the program
+name is normalised to `<PROG>` and the working directory is stripped. Where
+upstream dies with a traceback (the two empty-delimiter cases above) only rc and
+stdout are required to match, and this port must never accept input upstream
+rejects: a laxer error path is a bug, a cleaner error message is not.
 
 ## XML end-of-line handling (#11, fixed)
 

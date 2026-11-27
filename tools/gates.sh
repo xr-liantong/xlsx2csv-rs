@@ -104,11 +104,14 @@ fi
 # --- reverse tests: the gate must go red when a case stops running ----------
 
 tmp=$(mktemp -d) || exit 2
+# Generated scripts live outside $tmp: restore() moves everything in $tmp back
+# into fixtures/, so a script written there would end up committed.
+scripts=$(mktemp -d) || exit 2
 restore() {
     for f in "$tmp"/*; do
         [ -e "$f" ] && mv "$f" "fixtures/$(basename "$f")"
     done
-    rm -rf "$tmp"
+    rm -rf "$tmp" "$scripts"
 }
 trap 'restore; exit 1' INT TERM
 trap restore EXIT
@@ -145,18 +148,18 @@ mv "$tmp/f8-merged.xlsx" fixtures/f8-merged.xlsx
 
 # 4. A case that is quietly dropped (commented out) must fall foul of the
 #    hard-coded EXPECTED_CASES total in parity.sh.
-sed 's/^check f1-basic f1-basic.golden.csv$/# &/' tools/parity.sh >"$tmp/parity-dropped.sh"
+sed 's/^check f1-basic f1-basic.golden.csv$/# &/' tools/parity.sh >"$scripts/parity-dropped.sh"
 expect_red "one case commented out (total must be fixed at 36)" \
-    sh "$tmp/parity-dropped.sh" "$BIN"
+    sh "$scripts/parity-dropped.sh" "$BIN"
 
 # 5. The argparse suite has the same failure mode as parity: a case that stops
 #    running (or a total that gets lowered to match) must go red.
-sed '0,/^run_case /s//# &/' tools/cli-args.sh >"$tmp/cli-args-dropped.sh"
+sed '0,/^run_case /s//# &/' tools/cli-args.sh >"$scripts/cli-args-dropped.sh"
 expect_red "one argparse case commented out (total must be fixed at 13)" \
-    bash "$tmp/cli-args-dropped.sh" "$BIN"
+    bash "$scripts/cli-args-dropped.sh" "$BIN"
 
-sed 's/^EXPECTED_CASES=13$/EXPECTED_CASES=12/' tools/cli-args.sh >"$tmp/cli-args-total.sh"
-expect_red "argparse total lowered to 12" bash "$tmp/cli-args-total.sh" "$BIN"
+sed 's/^EXPECTED_CASES=13$/EXPECTED_CASES=12/' tools/cli-args.sh >"$scripts/cli-args-total.sh"
+expect_red "argparse total lowered to 12" bash "$scripts/cli-args-total.sh" "$BIN"
 
 say "gates: $([ "$rc" -eq 0 ] && echo 'all green' || echo 'FAILED')"
 exit "$rc"

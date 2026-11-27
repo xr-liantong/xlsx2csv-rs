@@ -36,7 +36,11 @@ impl Package {
         let archive =
             zip::ZipArchive::new(src).map_err(|_| PortError::InvalidXlsx(shown.to_string()))?;
         let names = archive.file_names().map(|s| s.to_string()).collect();
-        Ok(Package { archive, names, source: shown.to_string() })
+        Ok(Package {
+            archive,
+            names,
+            source: shown.to_string(),
+        })
     }
 
     /// Index of the first entry whose lowercased name equals `path` without

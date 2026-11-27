@@ -145,13 +145,48 @@ struct Opt {
 /// Declaration order matters: it decides the order of the candidates in an
 /// ambiguous-prefix error, and the order of the usage line's option groups.
 const OPTIONS: &[Opt] = &[
-    Opt { long: "--help", short: Some('h'), kind: Kind::Help, label: "-h/--help" },
-    Opt { long: "--version", short: Some('v'), kind: Kind::Version, label: "-v/--version" },
-    Opt { long: "--all", short: Some('a'), kind: Kind::Flag, label: "-a/--all" },
-    Opt { long: "--outputencoding", short: Some('c'), kind: Kind::One, label: "-c/--outputencoding" },
-    Opt { long: "--delimiter", short: Some('d'), kind: Kind::One, label: "-d/--delimiter" },
-    Opt { long: "--hyperlinks", short: None, kind: Kind::Flag, label: "--hyperlinks/--hyperlinks" },
-    Opt { long: "--escape", short: Some('e'), kind: Kind::Flag, label: "-e/--escape" },
+    Opt {
+        long: "--help",
+        short: Some('h'),
+        kind: Kind::Help,
+        label: "-h/--help",
+    },
+    Opt {
+        long: "--version",
+        short: Some('v'),
+        kind: Kind::Version,
+        label: "-v/--version",
+    },
+    Opt {
+        long: "--all",
+        short: Some('a'),
+        kind: Kind::Flag,
+        label: "-a/--all",
+    },
+    Opt {
+        long: "--outputencoding",
+        short: Some('c'),
+        kind: Kind::One,
+        label: "-c/--outputencoding",
+    },
+    Opt {
+        long: "--delimiter",
+        short: Some('d'),
+        kind: Kind::One,
+        label: "-d/--delimiter",
+    },
+    Opt {
+        long: "--hyperlinks",
+        short: None,
+        kind: Kind::Flag,
+        label: "--hyperlinks/--hyperlinks",
+    },
+    Opt {
+        long: "--escape",
+        short: Some('e'),
+        kind: Kind::Flag,
+        label: "-e/--escape",
+    },
     Opt {
         long: "--no-line-breaks",
         short: None,
@@ -164,10 +199,30 @@ const OPTIONS: &[Opt] = &[
         kind: Kind::Many,
         label: "-E/--exclude_sheet_pattern",
     },
-    Opt { long: "--dateformat", short: Some('f'), kind: Kind::One, label: "-f/--dateformat" },
-    Opt { long: "--timeformat", short: Some('t'), kind: Kind::One, label: "-t/--timeformat" },
-    Opt { long: "--floatformat", short: None, kind: Kind::One, label: "--floatformat" },
-    Opt { long: "--sci-float", short: None, kind: Kind::Flag, label: "--sci-float" },
+    Opt {
+        long: "--dateformat",
+        short: Some('f'),
+        kind: Kind::One,
+        label: "-f/--dateformat",
+    },
+    Opt {
+        long: "--timeformat",
+        short: Some('t'),
+        kind: Kind::One,
+        label: "-t/--timeformat",
+    },
+    Opt {
+        long: "--floatformat",
+        short: None,
+        kind: Kind::One,
+        label: "--floatformat",
+    },
+    Opt {
+        long: "--sci-float",
+        short: None,
+        kind: Kind::Flag,
+        label: "--sci-float",
+    },
     Opt {
         long: "--include_sheet_pattern",
         short: Some('I'),
@@ -180,18 +235,78 @@ const OPTIONS: &[Opt] = &[
         kind: Kind::Flag,
         label: "--exclude_hidden_sheets",
     },
-    Opt { long: "--ignore-formats", short: None, kind: Kind::Many, label: "--ignore-formats" },
-    Opt { long: "--lineterminator", short: Some('l'), kind: Kind::One, label: "-l/--lineterminator" },
-    Opt { long: "--merge-cells", short: Some('m'), kind: Kind::Flag, label: "-m/--merge-cells" },
-    Opt { long: "--sheetname", short: Some('n'), kind: Kind::One, label: "-n/--sheetname" },
-    Opt { long: "--ignoreempty", short: Some('i'), kind: Kind::Flag, label: "-i/--ignoreempty" },
-    Opt { long: "--skipemptycolumns", short: None, kind: Kind::Flag, label: "--skipemptycolumns" },
-    Opt { long: "--sheetdelimiter", short: Some('p'), kind: Kind::One, label: "-p/--sheetdelimiter" },
-    Opt { long: "--quoting", short: Some('q'), kind: Kind::One, label: "-q/--quoting" },
-    Opt { long: "--sheet", short: Some('s'), kind: Kind::One, label: "-s/--sheet" },
-    Opt { long: "--include-hidden-rows", short: None, kind: Kind::Flag, label: "--include-hidden-rows" },
-    Opt { long: "--continue-on-error", short: None, kind: Kind::Flag, label: "--continue-on-error" },
-    Opt { long: "--ignore-percentage", short: None, kind: Kind::Flag, label: "--ignore-percentage" },
+    Opt {
+        long: "--ignore-formats",
+        short: None,
+        kind: Kind::Many,
+        label: "--ignore-formats",
+    },
+    Opt {
+        long: "--lineterminator",
+        short: Some('l'),
+        kind: Kind::One,
+        label: "-l/--lineterminator",
+    },
+    Opt {
+        long: "--merge-cells",
+        short: Some('m'),
+        kind: Kind::Flag,
+        label: "-m/--merge-cells",
+    },
+    Opt {
+        long: "--sheetname",
+        short: Some('n'),
+        kind: Kind::One,
+        label: "-n/--sheetname",
+    },
+    Opt {
+        long: "--ignoreempty",
+        short: Some('i'),
+        kind: Kind::Flag,
+        label: "-i/--ignoreempty",
+    },
+    Opt {
+        long: "--skipemptycolumns",
+        short: None,
+        kind: Kind::Flag,
+        label: "--skipemptycolumns",
+    },
+    Opt {
+        long: "--sheetdelimiter",
+        short: Some('p'),
+        kind: Kind::One,
+        label: "-p/--sheetdelimiter",
+    },
+    Opt {
+        long: "--quoting",
+        short: Some('q'),
+        kind: Kind::One,
+        label: "-q/--quoting",
+    },
+    Opt {
+        long: "--sheet",
+        short: Some('s'),
+        kind: Kind::One,
+        label: "-s/--sheet",
+    },
+    Opt {
+        long: "--include-hidden-rows",
+        short: None,
+        kind: Kind::Flag,
+        label: "--include-hidden-rows",
+    },
+    Opt {
+        long: "--continue-on-error",
+        short: None,
+        kind: Kind::Flag,
+        label: "--continue-on-error",
+    },
+    Opt {
+        long: "--ignore-percentage",
+        short: None,
+        kind: Kind::Flag,
+        label: "--ignore-percentage",
+    },
 ];
 
 enum Resolution {
@@ -366,7 +481,9 @@ impl State {
 }
 
 fn ignored_explicit(label: &str, value: &str) -> Outcome {
-    Outcome::Usage(format!("argument {label}: ignored explicit argument '{value}'"))
+    Outcome::Usage(format!(
+        "argument {label}: ignored explicit argument '{value}'"
+    ))
 }
 
 pub fn parse(argv: &[String]) -> Outcome {
@@ -583,7 +700,11 @@ pub fn parse(argv: &[String]) -> Outcome {
     };
 
     let mut opts = state.opts;
-    opts.sheet_id = if state.all { 0 } else { state.sheet_id.max(0) as u32 };
+    opts.sheet_id = if state.all {
+        0
+    } else {
+        state.sheet_id.max(0) as u32
+    };
     opts.out_path = state.positionals.get(1).cloned();
     opts.delimiter = delimiter;
     opts.lineterminator = lineterminator;
