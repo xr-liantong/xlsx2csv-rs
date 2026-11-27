@@ -113,9 +113,10 @@ tools/parity.sh                          # 36 cases against fixtures/*.golden.cs
 The 36 cases are 20 `check` (candidate binary, expected golden), 9
 `check_file_first` (input path before a `nargs='+'` option, golden tracked)
 and 7 `check_enc` (`-c` output encodings: `utf-16-le`, `cp1252`, `utf-16`,
-`gbk`, `big5`, `shift_jis`, `koi8-r`). `cargo test` pins 15 of them as
-golden cases and fails — instead of skipping — when a fixture is missing. `f6-big`'s golden is not tracked, so
-a clean clone reports 35 passed and 1 skipped; see `ALLOW_SKIP` below.
+`gbk`, `big5`, `shift_jis`, `koi8-r`). `cargo test` runs 27 golden cases and
+fails — instead of skipping — when a fixture is missing, except for `f6-big`,
+whose golden is not tracked: a clean clone therefore reports 35 passed and 1
+skipped; see the allow-list below.
 
 `gen_fixtures.py` takes an optional output directory (`python3
 fixtures/gen_fixtures.py /tmp/fx`) and produces byte-identical workbooks on
@@ -124,9 +125,11 @@ runs hash the same. `tools/parity.sh` takes a binary and a fixtures directory as
 optional arguments (`tools/parity.sh /tmp/fx/xlsx2csv-rs /tmp/fx`) and prints
 `N passed, M failed, K skipped, L unexpected skip(s)`.
 
-A case skips when its input or golden is absent, but only cases named in
-`ALLOW_SKIP` may do so quietly. `f6-big.golden.csv` is 3.3 MB and stays out of
-git by design, so `f6-big` is the whole allowlist:
+A case skips when its input or golden is absent, but the allow-list is
+hard-coded in `tools/parity.sh`: exactly `f6-big`, and only for the reason
+"3.3 MB golden is not tracked by design". No environment variable widens it.
+The total is fixed too (`EXPECTED_CASES=36`), so executed + allowed skips must
+equal 36 or the run exits 2 — a case that is quietly dropped cannot pass:
 
 ```
 $ git archive HEAD | tar -x -C /tmp/c1 && cd /tmp/c1
@@ -135,14 +138,16 @@ parity: 35 passed, 0 failed, 1 skipped, 0 unexpected skip(s)
 rc=0
 
 $ mv fixtures/f8-merged.xlsx /tmp/ && bash tools/parity.sh; echo rc=$?
-parity: 33 passed, 0 failed, 1 skipped, 2 unexpected skip(s)
-parity: unexpected skip -- a fixture or golden is missing (allowed: f6-big)
+parity: 33 passed, 0 failed, 0 skipped, 2 unexpected skip(s)
+parity: unexpected skip -- only f6-big may skip, for: 3.3 MB golden is not tracked by design
 rc=2
 ```
 
-Any other skip is a lost fixture or golden, and the run exits 2 instead of 0,
-so a silently shrinking suite cannot pass CI. `ALLOW_SKIP="f6-big other-case"`
-widens the allowlist when a second large golden is added on purpose.
+`bash tools/gates.sh` is the one-command gate: fixtures, build, `fmt --check`,
+`clippy -D warnings`, `cargo test`, `tools/parity.sh`, then four reverse tests
+that must each go red — `f6-big.xlsx` moved away, `ALLOW_SKIP` widened with
+`f8-merged.xlsx` moved away, `f8-merged.xlsx` moved away alone, and one case
+line commented out (the `EXPECTED_CASES` total catches it).
 
 ## Layout
 
