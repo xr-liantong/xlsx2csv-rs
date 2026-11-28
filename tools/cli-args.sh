@@ -16,7 +16,7 @@
 # fixes it: a case that quietly stops running must not look like a pass.
 set -u
 
-BIN=${1:-target/release/xlsx2csv-rs}
+BIN=${1:-${CARGO_TARGET_DIR:-target}/release/xlsx2csv-rs}
 UP="python3 upstream/xlsx2csv.py"
 FIX=fixtures
 

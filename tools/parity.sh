@@ -7,7 +7,7 @@
 # Exit 0 = every case matched, 1 = a mismatch, 2 = usage/setup problem.
 set -u
 
-BIN=${1:-target/release/xlsx2csv-rs}
+BIN=${1:-${CARGO_TARGET_DIR:-target}/release/xlsx2csv-rs}
 FIX=${2:-fixtures}
 
 # A clean clone cannot run every case: `f6-big`'s golden is 3.3 MB and stays

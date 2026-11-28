@@ -217,7 +217,11 @@ fn closed_stdout_dies_by_sigpipe_without_a_message() {
         .expect("stderr pipe")
         .read_to_end(&mut stderr)
         .expect("read stderr");
-    assert_eq!(status.signal(), Some(13), "expected SIGPIPE, got {status:?}");
+    assert_eq!(
+        status.signal(),
+        Some(13),
+        "expected SIGPIPE, got {status:?}"
+    );
     assert!(
         stderr.is_empty(),
         "stderr must stay empty, got {:?}",

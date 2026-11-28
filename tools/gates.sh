@@ -184,5 +184,14 @@ sed "s/^EXPECTED_CASES=40$/EXPECTED_CASES=39/" tools/cli-args.sh >"$scripts/cli-
 expect_red_specific "argparse total lowered to 39" \
     "40 cases handled, expected 39" bash "$scripts/cli-args-total.sh" "$BIN"
 
+# 6. The Rust tests follow the same rule as parity.sh: a missing fixture fails
+#    with the reason named, and no environment variable widens the skip set
+#    (issues #6, #16).
+mv fixtures/f1-basic.xlsx "$tmp/f1-basic.xlsx"
+expect_red_specific "cargo test: a missing fixture fails, no env var widens it" \
+    "fixtures/f1-basic.xlsx is missing" env XLSX2CSV_SKIP_MISSING_FIXTURES=1 \
+    cargo test --release --quiet --test parity
+mv "$tmp/f1-basic.xlsx" fixtures/f1-basic.xlsx
+
 say "gates: $([ "$rc" -eq 0 ] && echo 'all green' || echo 'FAILED')"
 exit "$rc"
