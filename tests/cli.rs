@@ -194,10 +194,8 @@ fn closed_stdout_dies_by_sigpipe_without_a_message() {
     use std::os::unix::process::ExitStatusExt;
     use std::process::Stdio;
 
-    if skip("f7-big100k") {
-        return;
-    }
-    let f = fixture("f7-big100k").unwrap();
+    let path = synthetic_big_xlsx(100_000);
+    let f = path.to_string_lossy().to_string();
     let mut child = Command::new(BIN)
         .arg(&f)
         .stdout(Stdio::piped())
@@ -227,4 +225,75 @@ fn closed_stdout_dies_by_sigpipe_without_a_message() {
         "stderr must stay empty, got {:?}",
         String::from_utf8_lossy(&stderr)
     );
+    let _ = std::fs::remove_file(&path);
+}
+
+/// A 100k-row minimal `.xlsx`, built in the test instead of read from
+/// `fixtures/`: `gen_fixtures.py` never created `f7-big100k.xlsx`, so the
+/// documented setup produced one red `cargo test` while `gates.sh` (fixture
+/// state left over from the clean clone) stayed green (Prober, 11-28). A test
+/// that depends on an external input fails again the next time the fixture
+/// script changes.
+#[cfg(unix)]
+fn synthetic_big_xlsx(rows: usize) -> std::path::PathBuf {
+    use std::io::Write;
+    use zip::write::SimpleFileOptions;
+
+    let path = std::env::temp_dir().join(format!("xlsx2csv-rs-sigpipe-{rows}.xlsx"));
+    let mut sheet = String::from(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\
+         <worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>",
+    );
+    for r in 1..=rows {
+        sheet.push_str(&format!(
+            "<row r=\"{r}\"><c r=\"A{r}\"><v>{r}</v></c>\
+             <c r=\"B{r}\" t=\"inlineStr\"><is><t>row{r}</t></is></c></row>"
+        ));
+    }
+    sheet.push_str("</sheetData></worksheet>");
+
+    let parts = [
+        (
+            "[Content_Types].xml",
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\
+             <Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">\
+             <Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>\
+             <Default Extension=\"xml\" ContentType=\"application/xml\"/>\
+             <Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/>\
+             <Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>\
+             </Types>",
+        ),
+        (
+            "_rels/.rels",
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\
+             <Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">\
+             <Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/>\
+             </Relationships>",
+        ),
+        (
+            "xl/workbook.xml",
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\
+             <workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"\
+             xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">\
+             <sheets><sheet name=\"Sheet1\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>",
+        ),
+        (
+            "xl/_rels/workbook.xml.rels",
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\
+             <Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">\
+             <Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/>\
+             </Relationships>",
+        ),
+        ("xl/worksheets/sheet1.xml", sheet.as_str()),
+    ];
+
+    let file = std::fs::File::create(&path).expect("create synthetic xlsx");
+    let mut zw = zip::ZipWriter::new(file);
+    let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    for (name, body) in parts {
+        zw.start_file(name, opts).expect("start part");
+        zw.write_all(body.as_bytes()).expect("write part");
+    }
+    zw.finish().expect("finish synthetic xlsx");
+    path
 }

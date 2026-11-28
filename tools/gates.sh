@@ -89,6 +89,10 @@ else
             unset CARGO_TARGET_DIR
             python3 fixtures/gen_fixtures.py >/dev/null || exit 2
             cargo build --release --quiet || exit 2
+            # The whole suite, not just parity: a test that is red on the
+            # documented setup path (`gen_fixtures.py` plus `cargo test`) must be
+            # red here too, in a tree with no leftover state (Prober, 11-28).
+            cargo test --release --quiet || exit 2
             sh tools/parity.sh target/release/xlsx2csv-rs
         ) >"$clone_root/out" 2>&1
         clone_rc=$?
@@ -118,7 +122,7 @@ restore() {
     done
     rm -rf "$tmp" "$scripts"
 }
-trap 'restore; exit 1' INT TERM
+trap 'restore; git checkout -- tests/parity.rs 2>/dev/null; exit 1' INT TERM
 trap restore EXIT
 
 expect_red_specific() {
@@ -192,6 +196,25 @@ expect_red_specific "cargo test: a missing fixture fails, no env var widens it" 
     "fixtures/f1-basic.xlsx is missing" env XLSX2CSV_SKIP_MISSING_FIXTURES=1 \
     cargo test --release --quiet --test parity
 mv "$tmp/f1-basic.xlsx" fixtures/f1-basic.xlsx
+
+# 7. A skip allowance is a constant, and a constant can be widened: 1 -> 2
+#    used to keep the suite green because the assertion was a bound. It is an
+#    equality now, and this test is what keeps it one (Chief, 11-28).
+sed 's/^const ALLOWED_SKIPS: usize = 0;$/const ALLOWED_SKIPS: usize = 1;/' \
+    tests/parity.rs >"$scripts/parity-allowed.rs"
+cp "$scripts/parity-allowed.rs" tests/parity.rs
+expect_red_specific "ALLOWED_SKIPS widened (0 -> 1)" "skipped 0 case(s)" \
+    cargo test --release --quiet --test parity
+git checkout -- tests/parity.rs
+
+# 8. `f6-big` no longer has a golden file to compare against; it pins length +
+#    digest, so the pinned digest has to bite when it is wrong.
+sed 's/^const F6_BIG_FNV64: u64 = 0xab3c_edac_fa68_588f;$/const F6_BIG_FNV64: u64 = 0;/' \
+    tests/parity.rs >"$scripts/parity-digest.rs"
+cp "$scripts/parity-digest.rs" tests/parity.rs
+expect_red_specific "f6-big pinned digest is wrong" "f6-big: bytes differ" \
+    cargo test --release --quiet --test parity
+git checkout -- tests/parity.rs
 
 say "gates: $([ "$rc" -eq 0 ] && echo 'all green' || echo 'FAILED')"
 exit "$rc"

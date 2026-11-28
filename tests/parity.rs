@@ -18,11 +18,32 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 static EXECUTED: AtomicUsize = AtomicUsize::new(0);
 static SKIPPED: AtomicUsize = AtomicUsize::new(0);
 const EXPECTED_CASES: usize = 27;
-/// The only skip this gate accepts: `f6-big`'s 3.3 MB golden is untracked by
-/// design (`tools/parity.sh`, `ALLOWED_SKIP`). Hard-coded, never an environment
-/// variable: a switch that widens the skip set would let a lost fixture read as
-/// a pass (issues #6, #16).
-const ALLOWED_SKIPS: usize = 1;
+/// No case in this suite may skip. `f6-big` used to be the exception because its
+/// 3.3 MB golden is untracked; it now pins length + digest instead (F6_BIG_*),
+/// so every environment either runs all 27 cases or fails on a missing input.
+///
+/// Kept as a named constant, compared with `==` and not with a bound: a bound
+/// only catches the shrinking direction (`0 -> fail`, `2 -> still pass`), which
+/// is the direction that hides a lost gate. `tools/gates.sh` has the reverse
+/// test: widen this to 1 and the suite must go red (Chief, 11-28).
+const ALLOWED_SKIPS: usize = 0;
+
+/// `f6-big` produces 3,355,221 bytes of CSV (upstream 0.8.6, byte-identical).
+const F6_BIG_LEN: usize = 3_355_221;
+/// FNV-1a 64 of those bytes: `a7...` is not tracked as a file, so the case pins
+/// the bytes themselves. Recomputing it by hand: `fnv1a64` over
+/// `fixtures/f6-big.golden.csv`.
+const F6_BIG_FNV64: u64 = 0xab3c_edac_fa68_588f;
+
+/// FNV-1a 64: a dependency-free digest, enough to pin 3.3 MB of output.
+fn fnv1a64(bytes: &[u8]) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in bytes {
+        h ^= u64::from(*b);
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    h
+}
 
 fn read_fixture(path: &str) -> Option<Vec<u8>> {
     std::fs::read(path).ok()
@@ -40,11 +61,6 @@ fn run_case(
     }
     let want = match std::fs::read(format!("fixtures/{golden}")) {
         Ok(bytes) => bytes,
-        Err(_) if fixture == "f6-big" => {
-            eprintln!("skip f6-big: fixtures/{golden} is not tracked");
-            SKIPPED.fetch_add(1, Ordering::Relaxed);
-            return;
-        }
         Err(err) => panic!("fixtures/{golden}: {err}"),
     };
     let opts = ConvertOptions::default();
@@ -63,12 +79,33 @@ fn run_case(
     }
 }
 
+/// The one case whose golden is too large to track: pin the bytes, not a file.
+/// Same conversion the golden case would run, so the coverage is unchanged.
+fn big_input_matches_upstream() {
+    if read_fixture("fixtures/f6-big.xlsx").is_none() {
+        panic!("fixtures/f6-big.xlsx is missing: run `python3 fixtures/gen_fixtures.py`");
+    }
+    let opts = ConvertOptions::default();
+    let mut book = Xlsx2csv::open("fixtures/f6-big.xlsx").expect("open fixture");
+    EXECUTED.fetch_add(1, Ordering::Relaxed);
+    let mut buf = Vec::new();
+    book.convert_one(1, &opts, &mut buf).expect("convert");
+    assert_eq!(
+        buf.len(),
+        F6_BIG_LEN,
+        "f6-big: length differs (got {} want {F6_BIG_LEN})",
+        buf.len()
+    );
+    assert_eq!(
+        fnv1a64(&buf),
+        F6_BIG_FNV64,
+        "f6-big: bytes differ (digest {:#018x} want {F6_BIG_FNV64:#018x})",
+        fnv1a64(&buf)
+    );
+}
+
 fn golden_bytes_match() {
-    run_case("f6-big", "f6-big.golden.csv", |book, opts| {
-        let mut buf = Vec::new();
-        book.convert_one(1, opts, &mut buf).expect("convert");
-        buf
-    });
+    big_input_matches_upstream();
     run_case("f1-basic", "f1-basic.d-semi.golden.csv", |book, opts| {
         let mut opts = opts.clone();
         opts.delimiter = ';';
@@ -407,11 +444,11 @@ fn golden_parity() {
     let skipped = SKIPPED.load(Ordering::Relaxed);
     // Issue #16: name the reason first. "counters disagree" sent the reader
     // looking for a dropped case when the real cause was a silent skip.
-    // 0 when the box has the 3.3 MB golden generated locally, 1 in a clean
-    // clone where it is absent: either way nothing else may skip.
-    assert!(
-        skipped <= ALLOWED_SKIPS,
-        "skipped {skipped} case(s), but only f6-big's untracked golden may skip"
+    // Exact equality, not a bound: every environment runs all 27 cases, so any
+    // skip at all is a broken gate.
+    assert_eq!(
+        skipped, ALLOWED_SKIPS,
+        "skipped {skipped} case(s), but no case in this suite may skip"
     );
     assert_eq!(
         executed + skipped,

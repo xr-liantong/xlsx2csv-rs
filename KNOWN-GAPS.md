@@ -199,7 +199,9 @@ like upstream.
 `f9`/`f11` ×2, `f10` ×3, encodings ×3). A **missing fixture is a failure, never
 a skip**: the test panics with the `gen_fixtures.py` hint, and there is no
 environment variable that widens the skip set -- in the gate or in the tests
-(issues #6, #16). The only tolerated absence is `fixtures/f6-big.golden.csv`
-(3.3 MB, untracked): `ALLOWED_SKIPS = 1` in `tests/parity.rs` mirrors
-`ALLOWED_SKIP=f6-big` in `tools/parity.sh`, and the case total is asserted as
-`executed + skipped == EXPECTED_CASES` with the skip reason named first.
+(issues #6, #16). `f6-big` does not skip at all any more: its 3.3 MB golden
+stays untracked, so the case pins the produced bytes (length 3,355,221 + FNV-1a
+64) instead of the file. `ALLOWED_SKIPS = 0` in `tests/parity.rs`, compared with
+`==` (never with a bound), so widening the allowance is a red gate -- and
+`tools/gates.sh` tests exactly that. `tools/parity.sh` keeps `ALLOWED_SKIP=f6-big`
+for the same file, which the Rust suite no longer needs.
