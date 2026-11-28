@@ -196,8 +196,10 @@ like upstream.
 
 `tests/parity.rs` now pins 15 golden cases (`f1`, `f1 -d ;`, `f2`, `f3`, `f4`,
 `f4 -s 2`, `f4 -n`, `f5 --no-line-breaks`, `f6-big`, `f7` ×2, `f8` ×2,
-`f9`/`f11` ×2, `f10` ×3, encodings ×3). A **missing fixture no longer skips
-silently**: the test panics with the `gen_fixtures.py` hint unless
-`XLSX2CSV_SKIP_MISSING_FIXTURES=1` is set for a local run without Python.
-The only tolerated absence is `fixtures/f6-big.golden.csv` (3.3 MB, untracked),
-which mirrors `ALLOW_SKIP=f6-big` in `tools/parity.sh`.
+`f9`/`f11` ×2, `f10` ×3, encodings ×3). A **missing fixture is a failure, never
+a skip**: the test panics with the `gen_fixtures.py` hint, and there is no
+environment variable that widens the skip set -- in the gate or in the tests
+(issues #6, #16). The only tolerated absence is `fixtures/f6-big.golden.csv`
+(3.3 MB, untracked): `ALLOWED_SKIPS = 1` in `tests/parity.rs` mirrors
+`ALLOWED_SKIP=f6-big` in `tools/parity.sh`, and the case total is asserted as
+`executed + skipped == EXPECTED_CASES` with the skip reason named first.

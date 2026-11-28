@@ -18,6 +18,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 static EXECUTED: AtomicUsize = AtomicUsize::new(0);
 static SKIPPED: AtomicUsize = AtomicUsize::new(0);
 const EXPECTED_CASES: usize = 27;
+/// The only skip this gate accepts: `f6-big`'s 3.3 MB golden is untracked by
+/// design (`tools/parity.sh`, `ALLOWED_SKIP`). Hard-coded, never an environment
+/// variable: a switch that widens the skip set would let a lost fixture read as
+/// a pass (issues #6, #16).
+const ALLOWED_SKIPS: usize = 1;
 
 fn read_fixture(path: &str) -> Option<Vec<u8>> {
     std::fs::read(path).ok()
@@ -31,13 +36,7 @@ fn run_case(
     // A missing input is a broken gate, not a pass: `f6-big`'s golden is the
     // only file allowed to be absent (it is 3.3 MB and not tracked).
     if read_fixture(&format!("fixtures/{fixture}.xlsx")).is_none() {
-        if std::env::var_os("XLSX2CSV_SKIP_MISSING_FIXTURES").is_some() {
-            eprintln!("skip {fixture}: fixtures/{fixture}.xlsx missing");
-            return;
-        }
-        panic!(
-            "fixtures/{fixture}.xlsx is missing: run `python3 fixtures/gen_fixtures.py`              (or set XLSX2CSV_SKIP_MISSING_FIXTURES=1)"
-        );
+        panic!("fixtures/{fixture}.xlsx is missing: run `python3 fixtures/gen_fixtures.py`");
     }
     let want = match std::fs::read(format!("fixtures/{golden}")) {
         Ok(bytes) => bytes,
@@ -266,11 +265,15 @@ fn edge_values_match_upstream() {
 }
 
 fn directory_input_recurses_and_continues() {
-    if read_fixture("fixtures/f1-basic.xlsx").is_none()
-        || read_fixture("fixtures/f3-floats.xlsx").is_none()
-    {
-        eprintln!("skip directory case: fixtures missing");
-        return;
+    // Issue #16: this case used to return without counting, so a missing
+    // fixture only surfaced as "counters disagree" further down. A missing
+    // input is a broken setup, never a skip: no environment variable widens
+    // the allow-list.
+    for need in ["fixtures/f1-basic.xlsx", "fixtures/f3-floats.xlsx"] {
+        assert!(
+            read_fixture(need).is_some(),
+            "{need} is missing: run `python3 fixtures/gen_fixtures.py`"
+        );
     }
     let root = std::env::temp_dir().join("xlsx2csv-rs-dirtest");
     let _ = std::fs::remove_dir_all(&root);
@@ -402,6 +405,14 @@ fn golden_parity() {
 
     let executed = EXECUTED.load(Ordering::Relaxed);
     let skipped = SKIPPED.load(Ordering::Relaxed);
+    // Issue #16: name the reason first. "counters disagree" sent the reader
+    // looking for a dropped case when the real cause was a silent skip.
+    // 0 when the box has the 3.3 MB golden generated locally, 1 in a clean
+    // clone where it is absent: either way nothing else may skip.
+    assert!(
+        skipped <= ALLOWED_SKIPS,
+        "skipped {skipped} case(s), but only f6-big's untracked golden may skip"
+    );
     assert_eq!(
         executed + skipped,
         EXPECTED_CASES,
