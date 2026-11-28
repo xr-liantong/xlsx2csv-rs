@@ -18,12 +18,10 @@ fn fixture(name: &str) -> Option<String> {
 }
 
 fn skip(name: &str) -> bool {
+    // No environment variable widens this: the fixture set is fixed, so a
+    // missing one is a broken setup, not a skip (issues #6, #16).
     if fixture(name).is_some() {
         return false;
-    }
-    if std::env::var_os("XLSX2CSV_SKIP_MISSING_FIXTURES").is_some() {
-        eprintln!("skip {name}: fixtures/{name}.xlsx missing");
-        return true;
     }
     panic!("fixtures/{name}.xlsx is missing: run `python3 fixtures/gen_fixtures.py`");
 }
@@ -184,4 +182,45 @@ fn a_later_positional_run_is_unrecognized() {
     assert_eq!(trailing.status.code(), Some(0));
     assert!(after.exists(), "FILE OUT -q all keeps OUT");
     let _ = std::fs::remove_file(&after);
+}
+
+/// Issue #15: `xlsx2csv f.xlsx | head -1` has to die the way upstream does --
+/// killed by SIGPIPE (rc 141 in a shell), with nothing on stderr. Rust's std
+/// ignores SIGPIPE unless the program puts it back to SIG_DFL.
+#[cfg(unix)]
+#[test]
+fn closed_stdout_dies_by_sigpipe_without_a_message() {
+    use std::io::Read;
+    use std::os::unix::process::ExitStatusExt;
+    use std::process::Stdio;
+
+    if skip("f7-big100k") {
+        return;
+    }
+    let f = fixture("f7-big100k").unwrap();
+    let mut child = Command::new(BIN)
+        .arg(&f)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn binary");
+    let mut out = child.stdout.take().expect("stdout pipe");
+    let mut head = [0u8; 16];
+    out.read_exact(&mut head).expect("read the first bytes");
+    // Close the read end while the child still has output to write.
+    drop(out);
+    let status = child.wait().expect("wait for the child");
+    let mut stderr = Vec::new();
+    child
+        .stderr
+        .take()
+        .expect("stderr pipe")
+        .read_to_end(&mut stderr)
+        .expect("read stderr");
+    assert_eq!(status.signal(), Some(13), "expected SIGPIPE, got {status:?}");
+    assert!(
+        stderr.is_empty(),
+        "stderr must stay empty, got {:?}",
+        String::from_utf8_lossy(&stderr)
+    );
 }
